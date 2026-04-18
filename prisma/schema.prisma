@@ -1,0 +1,140 @@
+// Campus Classroom Issue Tracker — normalized relational model (3NF/BCNF-oriented).
+// Reference: functional dependencies enforced via FKs, atomic columns, separate junction for M:N symptoms.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  role         String
+  passwordHash String   @default("")
+  createdAt    DateTime @default(now())
+
+  reportedTickets Ticket[] @relation("Reporter")
+  assignedTickets Ticket[] @relation("Assignee")
+  workLogs        WorkLog[]
+}
+
+model Building {
+  id        String  @id @default(cuid())
+  name      String
+  code      String  @unique
+  address   String?
+  createdAt DateTime @default(now())
+  rooms     Room[]
+}
+
+model Room {
+  id         String   @id @default(cuid())
+  buildingId String
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  roomNumber String
+  floor      Int?
+  capacity   Int?
+  notes      String?
+  devices    Device[]
+  tickets    Ticket[]
+
+  @@unique([buildingId, roomNumber])
+  @@index([buildingId])
+}
+
+model DeviceType {
+  id       String   @id @default(cuid())
+  name     String
+  category String
+  devices  Device[]
+  symptoms Symptom[]
+}
+
+model Device {
+  id           String     @id @default(cuid())
+  roomId       String
+  room         Room       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  deviceTypeId String
+  deviceType   DeviceType @relation(fields: [deviceTypeId], references: [id])
+  label        String
+  model        String?
+  serialNumber String?
+  status       String
+  installedAt  DateTime?
+  notes        String?
+  tickets      Ticket[]
+
+  @@index([roomId])
+  @@index([deviceTypeId])
+}
+
+model Symptom {
+  id           String          @id @default(cuid())
+  code         String          @unique
+  label        String
+  description  String?
+  deviceTypeId String?
+  deviceType   DeviceType?     @relation(fields: [deviceTypeId], references: [id])
+  ticketLinks  TicketSymptom[]
+
+  @@index([deviceTypeId])
+}
+
+model Ticket {
+  id                String   @id @default(cuid())
+  title             String
+  description       String
+  status            String
+  priority          String
+  roomId            String
+  room              Room     @relation(fields: [roomId], references: [id])
+  deviceId          String?
+  device            Device?  @relation(fields: [deviceId], references: [id])
+  reporterId        String
+  reporter          User     @relation("Reporter", fields: [reporterId], references: [id])
+  assigneeId        String?
+  assignee          User?    @relation("Assignee", fields: [assigneeId], references: [id])
+  rootCause         String?
+  resolutionSummary String?
+  submitterName     String?
+  submitterEmail    String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  closedAt          DateTime?
+
+  symptoms TicketSymptom[]
+  workLogs WorkLog[]
+
+  @@index([status])
+  @@index([roomId])
+  @@index([deviceId])
+  @@index([createdAt])
+  @@index([assigneeId])
+}
+
+model TicketSymptom {
+  ticketId  String
+  symptomId String
+  ticket    Ticket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  symptom   Symptom @relation(fields: [symptomId], references: [id])
+
+  @@id([ticketId, symptomId])
+}
+
+model WorkLog {
+  id          String   @id @default(cuid())
+  ticketId    String
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id])
+  note        String
+  hoursWorked Float    @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([ticketId])
+}
